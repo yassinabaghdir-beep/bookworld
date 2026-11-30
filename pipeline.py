@@ -15,6 +15,20 @@ SCHEMA_PATH = "schema_final.sql"
 BOOKS_URL = "https://books.toscrape.com/"
 FRANKFURTER_URL = "https://api.frankfurter.app"
 
+# Requêtes d'extraction sur bookworld_reference.db (reprises dans queries.sql)
+# Requête 1 (filtre) : uniquement les pays de la zone de vente de BookWorld (Europe)
+QUERY_COUNTRIES = """
+SELECT country_code, country_name, currency_code, vat_rate, region, is_active
+FROM countries
+WHERE region = 'Europe'
+"""
+
+# Requête 2 (enrichissement) : les canaux de vente, pour relier chaque vente à son canal
+QUERY_CHANNELS = """
+SELECT channel_code, channel_name, acquisition_cost_gbp, channel_group, is_active
+FROM channels
+"""
+
 
 def extract():
     """Extraction des ventes, des référentiels, des prix des livres et des taux de change."""
@@ -28,9 +42,8 @@ def extract():
     # --- Référentiels (SQLite) ---
     try:
         conn = sqlite3.connect(REF_DB_PATH)
-        countries = pd.read_sql("SELECT * FROM countries", conn)
-        channels = pd.read_sql("SELECT * FROM channels", conn)
-        category_rules = pd.read_sql("SELECT * FROM category_rules", conn)
+        countries = pd.read_sql(QUERY_COUNTRIES, conn)
+        channels = pd.read_sql(QUERY_CHANNELS, conn)
         conn.close()
     except Exception as e:
         raise RuntimeError(f"Erreur lecture bookworld_reference.db : {e}")
@@ -69,7 +82,7 @@ def extract():
     taux = pd.DataFrame(lignes)
     print("Taux récupérés :", len(taux), "jours ouvrés")
 
-    return df_sales, countries, channels, category_rules, df_books, taux
+    return df_sales, countries, channels, df_books, taux
 
 
 def transform(df_sales, countries, df_books, taux):
@@ -113,7 +126,7 @@ def transform(df_sales, countries, df_books, taux):
     sales_by_country = sales_by_country.round(2)
     print("sales_by_country :", len(sales_by_country), "pays")
 
-    # --- Pseudonymisation ---
+    # --- Suppression des noms et prénoms (RGPD) ---
     sales = df.drop(columns=["customer_first_name", "customer_last_name"])
     print("Colonnes de sales :", sales.columns.tolist())
 
@@ -150,6 +163,6 @@ def load(sales, sales_by_country, countries, channels, books):
 
 
 if __name__ == "__main__":
-    df_sales, countries, channels, category_rules, df_books, taux = extract()
+    df_sales, countries, channels, df_books, taux = extract()
     sales, sales_by_country, countries, books = transform(df_sales, countries, df_books, taux)
     load(sales, sales_by_country, countries, channels, books)

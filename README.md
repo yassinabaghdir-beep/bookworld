@@ -41,11 +41,26 @@ Le fichier des ventes contient le prénom et le nom des clients. La pipeline **s
 | `bookworld_reference.db` | Source : les données de référence (pays, canaux, catégories) |
 | `bookworld_final.db` | La base finale créée par la pipeline (sans noms ni prénoms) |
 | `schema_final.sql` | La structure de la base finale : ses tables et les liens entre elles |
-| `queries.sql` | Deux exemples de requêtes SQL sur la base finale : un filtre (ventes du canal WEB) et un enrichissement (ventes reliées aux livres, pays et canaux) |
-| `bookworld.png` | Le schéma de la base finale (modèle en étoile) |
+| `queries.sql` | Les requêtes SQL d'extraction utilisées par la pipeline sur `bookworld_reference.db` : un filtre (pays de la zone Europe) et un enrichissement (canaux de vente). En bonus, deux requêtes d'analyse sur la base finale |
+| `schema_final.png` | Le schéma de la base finale (modèle en étoile) |
+| `BookWorld_Rapport_Yassin_Abaghdir.docx` | Le rapport du projet (démarche, choix, résultats et limites) |
 | `requirements.txt` | La liste des librairies Python à installer |
 | `.env.example` | Un modèle pour créer le fichier `.env` qui contient la clé de l'API |
 | `.gitignore` | La liste des fichiers à ne pas publier sur GitHub (notamment `.env`, qui contient la clé) |
+
+### Contenu de la base finale
+
+La base `bookworld_final.db` suit un modèle en étoile (voir `schema_final.sql` et `schema_final.png`) :
+
+| Table | Lignes | Contenu |
+|---|---|---|
+| `sales` | 240 | Table de faits : une ligne par vente, avec le prix du livre (`price_gbp`), le taux de change du jour (`taux_gbp_eur`) et le chiffre d'affaires en £ et en € |
+| `books` | 20 | Les livres vendus : identifiant, titre, prix en £ |
+| `countries` | 9 | Les 8 pays européens du référentiel (filtre `region = 'Europe'`) + les Pays-Bas (NL), absents du référentiel et ajoutés par la pipeline |
+| `channels` | 4 | Les canaux de vente |
+| `sales_by_country` | 8 | Le résultat : le chiffre d'affaires par pays, lu par l'API |
+
+La table `category_rules` du référentiel n'est pas reprise dans la base finale : aucune source ne relie un livre à une catégorie, et elle n'est pas nécessaire au calcul du chiffre d'affaires par pays.
 
 > **Note :** les fichiers `.db` sont des bases de données SQLite. GitHub ne peut pas afficher leur contenu ; pour les consulter, il faut un logiciel comme [DB Browser for SQLite](https://sqlitebrowser.org/) (gratuit).
 
@@ -145,9 +160,9 @@ L'API est protégée par une clé que vous choisissez vous-même. Elle est stock
 2. Renommez la copie en **`.env`** (exactement ce nom, sans rien avant le point).
 3. Ouvrez `.env` avec le Bloc-notes. Il contient :
    ```
-   API_KEY=remplacer_par_votre_cle
+   API_KEY=saisir_votre_cle
    ```
-4. Remplacez `remplacer_par_votre_cle` par la clé de votre choix, sans espace. Par exemple :
+4. Remplacez `saisir_votre_cle` par la clé de votre choix, sans espace. Par exemple :
    ```
    API_KEY=MaCle2026
    ```
@@ -175,15 +190,6 @@ Le terminal affiche l'adresse `http://127.0.0.1:5000`. `127.0.0.1` désigne votr
 
 Ouvrez **un deuxième terminal** dans le dossier du projet (le premier doit continuer à faire tourner l'API).
 
-L'API propose 2 **endpoints** (adresses auxquelles on envoie une demande) :
-
-| Endpoint | Méthode | Réponse |
-|---|---|---|
-| `/health` | GET | `status : ok` → l'API fonctionne |
-| `/sales-by-country` | GET | Les 8 pays avec : `country_code`, `country_name`, `total_orders` (nombre de commandes), `total_quantity` (nombre de livres vendus), `total_revenue_gbp` (chiffre d'affaires en £) et `total_revenue_eur` (en €), du pays qui rapporte le plus au moins |
-
-### Authentification
-
 Chaque demande doit contenir la clé dans un **en-tête** (une information envoyée avec la demande) nommé `X-API-Key`. Dans les commandes ci-dessous, remplacez `MaCle2026` par la clé inscrite dans votre fichier `.env`.
 
 **Windows (PowerShell) :**
@@ -206,6 +212,8 @@ curl -H "X-API-Key: MaCle2026" http://127.0.0.1:5000/health
 curl -H "X-API-Key: MaCle2026" http://127.0.0.1:5000/sales-by-country
 ```
 
+Le détail des réponses est décrit plus bas, dans la [documentation de l'API](#documentation-de-lapi).
+
 ### Vérifier la protection
 
 Sans clé (ou avec une mauvaise clé), l'API refuse l'accès :
@@ -214,13 +222,77 @@ Sans clé (ou avec une mauvaise clé), l'API refuse l'accès :
 Invoke-RestMethod http://127.0.0.1:5000/health
 ```
 
-Réponse : `Clé API invalide ou absente` avec le code d'erreur **401** (accès non autorisé). C'est le comportement attendu.
+Réponse : `Cle API invalide ou absente` avec le code d'erreur **401** (accès non autorisé). C'est le comportement attendu.
 
 > **Pourquoi l'API ne s'ouvre-t-elle pas dans un navigateur ?** Un navigateur (Chrome, Edge…) n'envoie pas l'en-tête `X-API-Key`. L'API refuse donc l'accès : c'est voulu. Elle s'utilise depuis un terminal, ou depuis un autre programme (tableau de bord, application…).
 
 ### Arrêter l'API
 
 Dans le terminal où tourne l'API, appuyez sur **Ctrl + C**.
+
+---
+
+## Documentation de l'API
+
+L'API est développée avec Flask. Elle lit la base `bookworld_final.db` et renvoie les résultats au format JSON.
+
+- **Adresse de base** : `http://127.0.0.1:5000` (une fois `python api.py` lancé)
+- **Authentification** : chaque requête doit contenir l'en-tête `X-API-Key` avec la clé définie dans le fichier `.env` (`API_KEY=...`)
+
+### Résumé des routes
+
+| Route | Méthode | Entrée attendue | Sortie | Erreurs possibles |
+|---|---|---|---|---|
+| `/health` | GET | En-tête `X-API-Key` | `{"status": "ok"}` : l'API fonctionne | 401, 404, 405 |
+| `/sales-by-country` | GET | En-tête `X-API-Key` | Les ventes agrégées par pays (JSON) | 401, 404, 405 |
+
+### GET /health
+
+Vérifie que l'API fonctionne.
+
+Réponse (200) :
+
+```json
+{"status": "ok"}
+```
+
+### GET /sales-by-country
+
+Renvoie le contenu de la table `sales_by_country` : les 8 pays, triés du chiffre d'affaires en euros le plus élevé au plus faible.
+
+Champs renvoyés pour chaque pays :
+
+| Champ | Description |
+|---|---|
+| `country_code` | Code du pays (ex. FR) |
+| `country_name` | Nom du pays |
+| `total_orders` | Nombre de commandes |
+| `total_quantity` | Nombre de livres vendus |
+| `total_revenue_gbp` | Chiffre d'affaires en livres sterling |
+| `total_revenue_eur` | Chiffre d'affaires en euros (taux à la date de chaque vente) |
+
+Exemple de réponse (200), limité à un pays :
+
+```json
+[
+  {
+    "country_code": "FR",
+    "country_name": "France",
+    "total_orders": 56,
+    "total_quantity": 130,
+    "total_revenue_gbp": 3979.2,
+    "total_revenue_eur": 4718.74
+  }
+]
+```
+
+### Codes d'erreur
+
+| Code | Signification |
+|---|---|
+| 401 | Clé API absente ou invalide : `{"error": "Cle API invalide ou absente"}` |
+| 404 | Route inexistante (ex. `/sales_by_country` avec des underscores au lieu de tirets) |
+| 405 | Méthode non autorisée (ex. une requête POST au lieu de GET) |
 
 ---
 
@@ -233,56 +305,5 @@ Dans le terminal où tourne l'API, appuyez sur **Ctrl + C**.
 | `no such table` (l'API répond par une erreur) | L'API a été lancée hors du dossier du projet : elle a créé une base vide à cet endroit | Supprimer ce `bookworld_final.db` vide, refaire l'étape 2, puis relancer `python api.py` |
 | `ModuleNotFoundError` | Les librairies ne sont pas installées | Refaire l'étape 3 |
 | `KeyError: 'API_KEY'` | Le fichier `.env` est absent ou mal nommé | Refaire l'étape 5 |
-| `Clé API invalide ou absente` | La clé envoyée est différente de celle du fichier `.env` | Vérifier que les deux clés sont identiques |
+| `Cle API invalide ou absente` | La clé envoyée est différente de celle du fichier `.env` | Vérifier que les deux clés sont identiques |
 | Le deuxième terminal n'obtient pas de réponse | L'API n'est pas lancée | Vérifier que `python api.py` tourne dans le premier terminal |
-
-## Documentation de l'API
-L'API est développée avec Flask. Elle lit la base `bookworld_final.db` et renvoie les résultats au format JSON.
-- **Adresse de base** : `http://127.0.0.1:5000` (une fois `python api.py` lancé)
-- **Authentification** : chaque requête doit contenir l'en-tête `X-API-Key` avec la clé définie dans le fichier `.env` (`API_KEY=...`)
-### Résumé des routes
-| Route | Méthode | Entrée attendue | Sortie | Erreurs possibles |
-|---|---|---|---|---|
-| `/health` | GET | En-tête `X-API-Key` | `{"status": "ok"}` | 401, 404, 405 |
-| `/sales-by-country` | GET | En-tête `X-API-Key` | Liste des ventes agrégées par pays (JSON) | 401, 404, 405 |
-### GET /health
-Vérifie que l'API fonctionne.
-Réponse (200) :
-```json
-{"status": "ok"}
-```
-### GET /sales-by-country
-Renvoie le contenu de la table `sales_by_country`, trié du chiffre d'affaires en euros le plus élevé au plus faible (8 pays).
-Champs renvoyés pour chaque pays :
-| Champ | Description |
-|---|---|
-| `country_code` | Code du pays (ex. FR) |
-| `country_name` | Nom du pays |
-| `total_orders` | Nombre de commandes |
-| `total_quantity` | Nombre de livres vendus |
-| `total_revenue_gbp` | Chiffre d'affaires en livres sterling |
-| `total_revenue_eur` | Chiffre d'affaires en euros (taux à la date de chaque vente) |
-
-Exemple de réponse (200) :
-```json
-[
-  {
-    "country_code": "FR",
-    "country_name": "France",
-    "total_orders": 56,
-    "total_quantity": 130,
-    "total_revenue_gbp": 4718.74,
-    "total_revenue_eur": 3979.2
-  }
-]
-```
-### Codes d'erreur
-| Code | Signification |
-|---|---|
-| 401 | Clé API absente ou invalide : `{"error": "Cle API invalide ou absente"}` |
-| 404 | Route inexistante (ex. `/sales_by_country` avec des underscores au lieu de tirets) |
-| 405 | Méthode non autorisée (ex. une requête POST au lieu de GET) |
-### Tester l'API (PowerShell)
-```powershell
-Invoke-RestMethod -Uri "http://127.0.0.1:5000/health" -Headers @{"X-API-Key"="VOTRE_CLE"}
-Invoke-RestMethod -Uri "http://127.0.0.1:5000/sales-by-country" -Headers @{"X-API-Key"="VOTRE_CLE"}
