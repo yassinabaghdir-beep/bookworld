@@ -41,7 +41,7 @@ Le fichier des ventes contient le prénom et le nom des clients. La pipeline **s
 | `bookworld_reference.db` | Source : les données de référence (pays, canaux, catégories) |
 | `bookworld_final.db` | La base finale créée par la pipeline (sans noms ni prénoms) |
 | `schema_final.sql` | La structure de la base finale : ses tables et les liens entre elles |
-| `queries.sql` | Les requêtes SQL d'extraction utilisées par la pipeline sur `bookworld_reference.db` : un filtre (pays de la zone Europe) et un enrichissement (canaux de vente). En bonus, deux requêtes d'analyse sur la base finale |
+| `queries.sql` | Les requêtes SQL d'extraction utilisées par la pipeline sur `bookworld_reference.db` : un filtre (pays du référentiel dont le code et le nom sont renseignés) et un enrichissement (canaux de vente). En bonus, deux requêtes d'analyse sur la base finale |
 | `schema_final.png` | Le schéma de la base finale (modèle en étoile) |
 | `BookWorld_Rapport_Yassin_Abaghdir.docx` | Le rapport du projet (démarche, choix, résultats et limites) |
 | `requirements.txt` | La liste des librairies Python à installer |
@@ -56,7 +56,7 @@ La base `bookworld_final.db` suit un modèle en étoile (voir `schema_final.sql`
 |---|---|---|
 | `sales` | 240 | Table de faits : une ligne par vente, avec le prix du livre (`price_gbp`), le taux de change du jour (`taux_gbp_eur`) et le chiffre d'affaires en £ et en € |
 | `books` | 20 | Les livres vendus : identifiant, titre, prix en £ |
-| `countries` | 9 | Les 8 pays européens du référentiel (filtre `region = 'Europe'`) + les Pays-Bas (NL), absents du référentiel et ajoutés par la pipeline |
+| `countries` | 11 | Les 10 pays du référentiel (seules les lignes sans code ou sans nom seraient écartées) + les Pays-Bas (NL), absents du référentiel et ajoutés par la pipeline. Aucun pays n'est exclu par zone géographique : une future vente aux États-Unis ou au Canada sera prise en compte |
 | `channels` | 4 | Les canaux de vente |
 | `sales_by_country` | 8 | Le résultat : le chiffre d'affaires par pays, lu par l'API |
 

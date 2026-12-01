@@ -4,11 +4,15 @@
 -- =====================================================================
 
 -- Requête 1 : filtre
--- Uniquement les pays de la zone de vente de BookWorld (Europe).
--- Les États-Unis et le Canada, sans aucune vente, sont écartés.
+-- Tous les pays du référentiel, sauf les lignes incomplètes (sans code ou sans nom) :
+-- le code est la clé primaire de la table countries finale, et le nom est
+-- indispensable à l'indicateur des ventes par pays.
+-- Aucun pays n'est écarté par zone géographique : une future vente aux États-Unis
+-- ou au Canada sera bien prise en compte.
 SELECT country_code, country_name, currency_code, vat_rate, region, is_active
 FROM countries
-WHERE region = 'Europe';
+WHERE country_code IS NOT NULL
+  AND country_name IS NOT NULL;
 
 -- Requête 2 : enrichissement
 -- Les canaux de vente, pour relier chaque vente (channel_code) à son canal

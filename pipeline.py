@@ -16,11 +16,14 @@ BOOKS_URL = "https://books.toscrape.com/"
 FRANKFURTER_URL = "https://api.frankfurter.app"
 
 # Requêtes d'extraction sur bookworld_reference.db (reprises dans queries.sql)
-# Requête 1 (filtre) : uniquement les pays de la zone de vente de BookWorld (Europe)
+# Requête 1 (filtre) : tous les pays du référentiel, sauf les lignes incomplètes
+# (sans code ou sans nom). Aucun pays n'est écarté par zone géographique :
+# une future vente aux États-Unis ou au Canada sera bien prise en compte.
 QUERY_COUNTRIES = """
 SELECT country_code, country_name, currency_code, vat_rate, region, is_active
 FROM countries
-WHERE region = 'Europe'
+WHERE country_code IS NOT NULL
+  AND country_name IS NOT NULL
 """
 
 # Requête 2 (enrichissement) : les canaux de vente, pour relier chaque vente à son canal
